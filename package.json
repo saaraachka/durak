@@ -1,0 +1,12 @@
+{
+  "name": "durak",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Durak card game for the living room: one shared TV screen plus phones as private hands.",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "serve": "node scripts/serve.js"
+  },
+  "license": "MIT"
+}

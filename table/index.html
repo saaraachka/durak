@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0f3b3a">
+  <title>Durak · Table</title>
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/common.css">
+  <link rel="stylesheet" href="../css/cards.css">
+  <link rel="stylesheet" href="../css/table.css">
+</head>
+<body>
+  <div id="boot" class="boot">Opening the table…</div>
+
+  <section id="lobby" class="lobby" hidden>
+    <div class="lobby-join">
+      <h1 class="logo">Durak <span class="ru">Дурак</span></h1>
+      <p class="lead">Scan to join on your phone</p>
+      <div id="qr" class="qr"></div>
+      <p class="or">or open <b id="joinUrl"></b> and enter</p>
+      <div id="roomCode" class="room-code"></div>
+    </div>
+    <div class="lobby-side">
+      <h2>Players <span id="playerCount" class="muted"></span></h2>
+      <ul id="lobbyPlayers" class="lobby-players"></ul>
+      <button id="addBotBtn" class="btn ghost add-bot">＋ Add bot</button>
+      <div class="setting">
+        <span>Perevodnoy<small class="setting-help">Transfer: the defender can pass the attack on by adding a card of the same rank</small></span>
+        <div id="transferOptions" class="seg" role="radiogroup" aria-label="Perevodnoy">
+          <button role="radio" data-v="1">On</button>
+          <button role="radio" data-v="0">Off</button>
+        </div>
+      </div>
+      <div class="setting">
+        <span>Deck<small class="setting-help">36 cards (6 to ace) is classic; the full deck adds 2 to 5</small></span>
+        <div id="deckOptions" class="seg" role="radiogroup" aria-label="Deck">
+          <button role="radio" data-v="0">36 cards</button>
+          <button role="radio" data-v="1">Full 52</button>
+        </div>
+      </div>
+      <div class="setting">
+        <span>Timer<small class="setting-help">Time to lead, defend, or throw in. If it runs out you lead your lowest card, take, or pass.</small></span>
+        <div id="timerOptions" class="seg" role="radiogroup" aria-label="Timer"></div>
+      </div>
+      <button id="startBtn" class="btn primary big" disabled>Start game</button>
+      <p id="lobbyHint" class="muted small"></p>
+      <button id="resetBtn" class="btn ghost small-btn">New table (new code)</button>
+    </div>
+  </section>
+
+  <section id="game" class="game" hidden>
+    <main class="arena">
+      <header class="arena-head">
+        <div class="logo small">Durak</div>
+        <div id="status" class="status"></div>
+        <div id="clock" class="clock" hidden></div>
+        <div class="head-right">
+          <span class="side-code">Room <b id="sideCode"></b></span>
+          <span id="rulesTag" class="rules-tag"></span>
+          <button id="settingsBtn" class="gear-btn" aria-label="Timer settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
+        </div>
+      </header>
+
+      <div id="seatTop" class="seat seat-top"></div>
+
+      <div class="felt">
+        <div class="deck-zone">
+          <div id="deck" class="deck"></div>
+          <div id="trumpInfo" class="trump-info"></div>
+        </div>
+        <div id="tableCards" class="table-cards"></div>
+        <div class="discard-zone">
+          <div id="discard" class="discard"></div>
+        </div>
+      </div>
+
+      <div id="seatBottom" class="seat seat-bottom"></div>
+      <div id="banner" class="banner" aria-live="polite"></div>
+
+      <div id="settingsPanel" class="settings-panel" hidden>
+        <h3>Timer</h3>
+        <div id="gameTimerOptions" class="seg"></div>
+        <button id="menuBtn" class="btn ghost small-btn">Back to lobby…</button>
+      </div>
+    </main>
+    <aside id="sideSeats" class="side-seats"></aside>
+    <div id="netStatus" class="net-status" hidden></div>
+  </section>
+
+  <div id="gameOver" class="overlay" hidden>
+    <div class="overlay-card">
+      <div id="goCards" class="go-cards"></div>
+      <h2 id="goTitle"></h2>
+      <p id="goText" class="muted"></p>
+      <table class="scores">
+        <thead><tr><th>Finished</th><th>Player</th><th>Times durak</th></tr></thead>
+        <tbody id="goRows"></tbody>
+      </table>
+      <div class="overlay-actions">
+        <button id="nextGameBtn" class="btn primary big">Deal again</button>
+        <button id="toLobbyBtn" class="btn ghost">Back to lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="soundCtl" class="sound-ctl">
+    <button id="soundBtn" class="sound-btn" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path class="slash" d="M3 3l18 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span id="soundLbl">Tap to enable sound</span></button>
+    <input id="volume" type="range" min="0" max="1" step="0.05" aria-label="Volume">
+  </div>
+
+  <script type="module" src="../js/table/main.js"></script>
+</body>
+</html>

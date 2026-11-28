@@ -161,7 +161,7 @@ function onMessage(msg) {
     stateAt = Date.now();
     remainingAtReceipt = msg.remainingMs;
     sentAt = 0;
-    if (sel && !isPlayable(sel)) sel = null;
+    if (sel && (!S.hand?.includes(sel) || !canSelect())) sel = null;
     if (!S.legal?.canTake) disarmTake();
     render();
     for (const c of phoneCues(prev, S)) cue(c);
@@ -177,15 +177,19 @@ function onMessage(msg) {
 
 const nameOf = (pid) => (pid === S?.you ? 'You' : S?.players.find((p) => p.id === pid)?.name ?? 'Someone');
 const legal = () => S?.legal || { attack: [], defend: {}, transfer: [], canTake: false, canDone: false };
-function isPlayable(c) {
-  const L = legal();
-  return L.attack.includes(c) || !!L.defend[c] || L.transfer.includes(c);
-}
 const amOut = () => !!S?.out?.includes(S.you);
-const anyMove = () => {
-  const L = legal();
-  return L.attack.length > 0 || Object.keys(L.defend).length > 0 || L.transfer.length > 0 || L.canTake || L.canDone;
-};
+const iAmDef = () => S?.defender === S?.you;
+const uncovered = () => (S?.table || []).map((x, i) => (x.d ? -1 : i)).filter((i) => i >= 0);
+/** The one hint kept on purpose: cards you could throw in right now. */
+const throwable = () => (S?.table?.length && !iAmDef() ? legal().attack : []);
+/** Perevodnoy is on and nothing is beaten yet. Whether your card works is up to you. */
+const canTransferNow = () => !!(S?.settings.transfer && iAmDef() && !S.taking && S.table.length && !S.table.some((x) => x.d));
+/** Can you pick up a card at all right now (to lead, throw in or defend)? */
+function canSelect() {
+  if (!S || S.phase !== 'playing' || amOut() || !S.hand?.length) return false;
+  if (!S.table.length) return S.attacker === S.you;
+  return iAmDef() ? !S.taking : true;
+}
 
 function send(action) {
   if (!conn || sentAt) return;
@@ -260,41 +264,43 @@ function renderOver() {
 function renderGame() {
   const L = legal();
   const p = S.pending;
-  const me = S.you;
-  const must = mustAct(S);
-  const canAdd = !must && (L.attack.length > 0 || L.canDone);
+  const must = mustAct(S) || L.canDone;
+  const canAdd = !must && throwable().length > 0;
   const g = $('game');
   g.classList.toggle('must-act', must);
   g.classList.toggle('can-add', canAdd);
   $('offline').hidden = !conn || conn.status === 'connected';
 
-  // Header.
+  // One line about what YOU should do right now.
   const D = nameOf(S.defender);
-  const A = nameOf(S.attacker);
   let title = '';
   let sub = '';
   if (amOut()) { title = "You're out: safe!"; sub = 'Watching the rest of the game'; }
   else if (!p) { title = ''; }
   else if (p.kind === 'lead') {
-    title = S.attacker === me ? `Your attack on ${D}` : `${A} leads against ${S.defender === me ? 'you' : D}`;
-    sub = S.attacker === me ? 'Play any card to start' : S.defender === me ? "Get ready to defend" : 'You can throw in once it starts';
+    if (S.attacker === S.you) { title = 'Your attack'; sub = `Pick a card to lead against ${D}`; }
+    else if (iAmDef()) { title = "You're being attacked"; sub = `Waiting for ${nameOf(S.attacker)} to lead`; }
+    else { title = 'Waiting'; sub = `${nameOf(S.attacker)} is about to lead`; }
   } else if (p.kind === 'defend') {
-    if (S.defender === me) { title = 'Defend!'; sub = S.settings.transfer && L.transfer.length ? 'Beat each card, transfer, or take' : 'Beat each card or take them'; }
-    else { title = `${D} is defending`; sub = L.attack.length ? 'You can throw in a matching rank' : 'Nothing to throw in right now'; }
+    if (iAmDef()) { title = 'Your defense'; sub = canTransferNow() ? 'Beat each card, transfer, or take' : 'Beat each card, or take them'; }
+    else { title = `${D} is defending`; sub = throwable().length ? 'Highlighted cards can be thrown in' : 'Nothing of yours matches the table'; }
   } else if (p.kind === 'throw') {
-    if (S.defender === me) { title = 'All covered'; sub = 'Waiting for the attackers to finish'; }
-    else { title = 'All covered'; sub = L.canDone ? 'Throw in a matching rank, or tap Done' : 'Waiting on the others'; }
+    if (iAmDef()) { title = 'All covered'; sub = 'Waiting for everyone to tap Done'; }
+    else if (L.canDone) { title = 'All covered'; sub = throwable().length ? 'Throw in a highlighted card, or tap Done' : 'Tap Done when you have nothing to add'; }
+    else { title = 'All covered'; sub = "You're done · waiting on the others"; }
   } else {
-    if (S.defender === me) { title = "You're taking"; sub = 'The others can add extras first'; }
-    else { title = `${D} is taking`; sub = L.canDone ? 'Throw in extras, or tap Done' : 'Waiting on the others'; }
+    if (iAmDef()) { title = "You're taking"; sub = 'The others can add more before you pick up'; }
+    else if (L.canDone) { title = `${D} is taking`; sub = throwable().length ? 'Add a highlighted card, or tap Done' : 'Tap Done when you have nothing to add'; }
+    else { title = `${D} is taking`; sub = "You're done · waiting on the others"; }
   }
   $('turnText').textContent = title;
   $('subText').textContent = sub;
 
   const red = RED.has(S.trump);
   $('trumpChip').className = `trump-chip ${red ? 'red' : ''}`;
-  $('trumpChip').innerHTML = `<span class="s">${SUIT_SYMBOL[S.trump]}</span>${S.deckCount ? `<small>${S.deckCount} left</small>` : '<small>deck empty</small>'}`;
+  $('trumpChip').innerHTML = `<small>Trump</small><span class="s">${SUIT_SYMBOL[S.trump]}</span>`;
 
+  renderMatchup();
   renderOthers();
   renderTable();
   renderInfo();
@@ -303,30 +309,38 @@ function renderGame() {
   renderTimer();
 }
 
+/** Big and plain: who is attacking whom right now. */
+function renderMatchup() {
+  const side = (pid, label) => {
+    const me = pid === S.you;
+    const pl = S.players.find((x) => x.id === pid);
+    return `<div class="mu-side ${me ? 'me' : ''}"><small>${label}</small><b>${me ? 'You' : escapeHtml(pl?.name ?? '?')}</b><span class="mu-count">${pl?.count ?? 0} card${pl?.count === 1 ? '' : 's'}</span></div>`;
+  };
+  $('matchup').innerHTML = side(S.attacker, 'Attacking')
+    + `<div class="mu-arrow" aria-hidden="true">→</div>`
+    + side(S.defender, S.taking ? 'Taking' : 'Defending')
+    + `<div class="mu-deck">${S.deckCount ? `${S.deckCount} in deck` : 'Deck empty'}</div>`;
+  $('matchup').classList.toggle('taking', !!S.taking);
+}
+
 function renderOthers() {
   const n = S.order.length;
   const start = S.order.indexOf(S.you);
   const html = [];
   for (let k = 1; k < n; k++) {
     const pid = S.order[(start + k) % n];
+    if (pid === S.attacker || pid === S.defender) continue;
     const pl = S.players.find((x) => x.id === pid);
-    const tags = [];
     const place = S.out.indexOf(pid);
-    if (place >= 0) tags.push(`<span class="tag">${ordinal(place + 1)}</span>`);
-    else {
-      if (pid === S.attacker) tags.push('<span class="tag att">Att</span>');
-      if (pid === S.defender) tags.push(S.taking ? '<span class="tag take">Taking</span>' : '<span class="tag def">Def</span>');
-      if (S.done.includes(pid)) tags.push('<span class="tag done">✓</span>');
-    }
-    const cls = ['opp', pid === S.attacker ? 'att' : '', pid === S.defender ? 'def' : '', S.pending?.actors.includes(pid) ? 'acting' : '', place >= 0 ? 'out' : ''].join(' ');
-    html.push(`<div class="${cls}">${pl.bot ? BOT_ICON : ''}${escapeHtml(pl.name)} <span class="n">${pl.count}</span>${tags.join('')}</div>`);
+    const tag = place >= 0 ? `<span class="tag">out ${ordinal(place + 1)}</span>`
+      : S.done.includes(pid) ? '<span class="tag done">✓ done</span>' : '';
+    html.push(`<div class="opp ${place >= 0 ? 'out' : ''}">${pl.bot ? BOT_ICON : ''}${escapeHtml(pl.name)} <span class="n">${pl.count}</span>${tag}</div>`);
   }
-  $('others').innerHTML = html.join('');
+  const attDone = S.attacker !== S.you && S.done.includes(S.attacker) ? `<div class="opp"><span class="tag done">✓</span>${escapeHtml(nameOf(S.attacker))} is done</div>` : '';
+  $('others').innerHTML = html.length || attDone ? `<span class="others-lbl">Also playing</span>${html.join('')}${attDone}` : '';
 }
 
 function renderTable() {
-  const L = legal();
-  const targets = sel && L.defend[sel] ? new Set(L.defend[sel]) : new Set();
   const area = $('tableArea');
   area.classList.toggle('taking', !!S.taking);
   const vw = Math.min(window.innerWidth, 560);
@@ -336,23 +350,24 @@ function renderTable() {
     $('tableCards').innerHTML = `<div class="table-empty">${S.attacker === S.you ? 'Pick a card from your hand to attack.' : `Waiting for <b>${escapeHtml(nameOf(S.attacker))}</b> to lead.`}</div>`;
     return;
   }
-  $('tableCards').innerHTML = S.table.map((x, i) => `<div class="pair">${cardHtml(x.a, { trump: S.trump, cls: `att ${targets.has(i) ? 'target' : ''}`, attrs: { 'data-target': i } })}${x.d ? cardHtml(x.d, { trump: S.trump, cls: 'def' }) : ''}</div>`).join('');
+  // While you're defending with a card picked, every uncovered card is
+  // tappable. They all look the same: choosing a valid one is up to you.
+  const pick = sel && iAmDef() && !S.taking;
+  $('tableCards').innerHTML = S.table.map((x, i) => `<div class="pair">${cardHtml(x.a, { cls: `att ${pick && !x.d ? 'target' : ''}`, attrs: { 'data-target': i } })}${x.d ? cardHtml(x.d, { cls: 'def' }) : ''}</div>`).join('');
 }
 
 function renderInfo() {
   const el = $('info');
   if (!S || S.phase !== 'playing') return (el.innerHTML = '');
   if (message) return (el.innerHTML = `<span class="${message.tone === 'err' ? 'err' : 'note'}">${escapeHtml(message.text)}</span>`);
-  const L = legal();
-  if (sel && L.defend[sel]?.length > 1) return (el.innerHTML = `<span class="note">Tap the glowing card you want to beat with ${cardLabel(sel)}</span>`);
+  if (sel && iAmDef() && !S.taking && uncovered().length > 1) return (el.innerHTML = `<span class="note">Tap the card on the table you want to beat with ${cardLabel(sel)}</span>`);
   el.innerHTML = '';
 }
 
 function renderHand() {
   const hand = S.hand || [];
   const sorted = sortMode === 'rank' ? sortByRank(hand, S.trump) : sortBySuit(hand, S.trump);
-  const L = legal();
-  const active = anyMove() && !sentAt;
+  const can = new Set(throwable());
   const vw = Math.min(window.innerWidth, 560);
   const cw = Math.max(48, Math.min(78, Math.floor((vw - 28) / 5.3)));
   const handEl = $('hand');
@@ -363,31 +378,31 @@ function renderHand() {
   while (overlap < 0.55 && perRow(overlap) < Math.min(sorted.length, 9)) overlap += 0.04;
   handEl.style.setProperty('--overlap', overlap.toFixed(2));
   $('sortBtn').textContent = sortMode === 'rank' ? 'Sort by suit' : 'Sort by rank';
-  $('handCount').textContent = `${hand.length} card${hand.length === 1 ? '' : 's'} · trumps ★`;
+  $('handCount').textContent = `${hand.length} card${hand.length === 1 ? '' : 's'} · ★ = trump`;
   if (!hand.length) {
     handEl.innerHTML = `<div class="hand-empty">${amOut() ? "No cards left. You're safe!" : 'No cards.'}</div>`;
     return;
   }
-  handEl.innerHTML = sorted.map((c) => {
-    const playable = isPlayable(c);
-    const cls = [c === sel ? 'sel' : '', active && playable ? 'playable' : '', active && !playable && (L.attack.length || Object.keys(L.defend).length) ? 'dim' : ''].join(' ');
-    return cardHtml(c, { trump: S.trump, cls });
-  }).join('');
+  handEl.innerHTML = sorted.map((c) => cardHtml(c, { trump: S.trump, cls: [c === sel ? 'sel' : '', can.has(c) && !sentAt ? 'throwable' : ''].join(' ') })).join('');
 }
 
 function renderActions() {
   const L = legal();
   const btns = [];
-  if (sel && L.attack.includes(sel)) btns.push(`<button class="btn primary" data-do="attack">${S.table.length ? 'Throw in' : 'Play'} ${cardLabel(sel)}</button>`);
-  if (sel && L.defend[sel]?.length === 1) btns.push(`<button class="btn primary" data-do="defend">Beat ${cardLabel(S.table[L.defend[sel][0]].a)}</button>`);
-  if (sel && L.transfer.includes(sel)) btns.push(`<button class="btn transfer" data-do="transfer">Transfer → ${escapeHtml(nameOf(nextDefender()))}</button>`);
+  const leading = S.pending?.kind === 'lead' && S.attacker === S.you;
+  if (sel && leading) btns.push(`<button class="btn primary" data-do="attack">Play ${cardLabel(sel)}</button>`);
+  if (sel && S.table.length && !iAmDef()) btns.push(`<button class="btn primary" data-do="attack">Throw in ${cardLabel(sel)}</button>`);
+  if (sel && iAmDef() && !S.taking && uncovered().length === 1) btns.push(`<button class="btn primary" data-do="defend">Beat ${cardLabel(S.table[uncovered()[0]].a)}</button>`);
+  if (sel && canTransferNow()) btns.push(`<button class="btn transfer" data-do="transfer">Transfer → ${escapeHtml(nameOf(nextDefender()))}</button>`);
   if (L.canTake) btns.push(`<button class="btn take ${takeArmed ? 'armed' : ''}" data-do="take">${takeArmed ? 'Tap again to take' : 'Take'}</button>`);
   if (L.canDone) btns.push(`<button class="btn done" data-do="done">Done${S.taking ? '' : ' (bito)'}</button>`);
   if (!btns.length) {
     const hint = sentAt ? 'Sending…'
       : amOut() ? 'Enjoy the show'
-        : anyMove() ? (S.defender === S.you ? 'Pick a card to beat with' : 'Pick a card to play')
-          : 'Waiting…';
+        : leading ? 'Pick a card to lead'
+          : iAmDef() && S.pending?.kind === 'defend' ? 'Pick a card to beat with'
+            : throwable().length ? 'Tap a highlighted card to throw it in'
+              : 'Waiting…';
     btns.push(`<div class="waiting">${hint}</div>`);
   }
   $('actions').innerHTML = btns.join('');
@@ -421,22 +436,15 @@ setInterval(renderTimer, 250);
 
 $('hand').addEventListener('click', (e) => {
   const el = e.target.closest('.card[data-card]');
-  if (!el || !S || sentAt) return;
+  if (!el || !S || sentAt || !canSelect()) return;
   const c = el.dataset.card;
-  const L = legal();
-  if (!isPlayable(c)) {
-    if (S.defender === S.you && Object.keys(L.defend).length) say(`${cardLabel(c)} can't beat anything on the table.`);
-    else if (L.attack.length && S.table.length) say('You can only throw in a rank that is already on the table.');
-    sel = null;
-    render();
-    return;
-  }
   if (sel === c) {
-    // Second tap on the same card: do the obvious thing.
-    if (L.attack.includes(c)) return send({ type: 'attack', card: c });
-    if (L.defend[c]?.length === 1) return send({ type: 'defend', card: c, target: L.defend[c][0] });
-    if (!L.defend[c] && L.transfer.includes(c)) return send({ type: 'transfer', card: c });
-    return;
+    // Second tap on the same card: play it, or beat the only open card.
+    if (S.pending?.kind === 'lead' && S.attacker === S.you) return send({ type: 'attack', card: c });
+    if (S.table.length && !iAmDef()) return send({ type: 'attack', card: c });
+    if (iAmDef() && !S.taking && uncovered().length === 1) return send({ type: 'defend', card: c, target: uncovered()[0] });
+    sel = null;
+    return render();
   }
   sel = c;
   cue({ sound: 'pickup', haptic: 'tick' });
@@ -452,10 +460,9 @@ $('tableCards').addEventListener('click', (e) => {
 $('actions').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-do]');
   if (!b || !S || sentAt) return;
-  const L = legal();
   switch (b.dataset.do) {
     case 'attack': return send({ type: 'attack', card: sel });
-    case 'defend': return send({ type: 'defend', card: sel, target: L.defend[sel][0] });
+    case 'defend': return send({ type: 'defend', card: sel, target: uncovered()[0] });
     case 'transfer': return send({ type: 'transfer', card: sel });
     case 'done': return send({ type: 'done' });
     case 'take':

@@ -91,7 +91,10 @@ test('defending: must beat; beaten bout goes to the discard and the defender att
   s = ok(act(s, 'p1', { type: 'attack', card: '7S' }));
   assert.match(act(s, 'p2', { type: 'defend', card: '6D', target: 0 }).error, /doesn't beat/);
   s = ok(act(s, 'p2', { type: 'defend', card: '8S', target: 0 }));
-  // p1 has no 7 or 8 left, so the bout closes on its own.
+  // p1 has nothing to add, but the bout still waits for them to say Done.
+  assert.equal(s.table.length, 1);
+  assert.deepEqual(pending(s), { kind: 'throw', actors: ['p1'] });
+  s = ok(act(s, 'p1', { type: 'done' }));
   assert.equal(s.table.length, 0);
   assert.equal(s.discard, 2);
   assert.equal(s.attacker, 'p2');
@@ -120,7 +123,11 @@ test('taking: attackers can pile on up to the limit, then the defender picks it 
   s = ok(act(s, 'p2', { type: 'take' }));
   assert.equal(pending(s).kind, 'pile-on');
   s = ok(act(s, 'p3', { type: 'attack', card: '7D' })); // limit is 2 (p2 held 2 cards)
-  // That reaches the limit, so nobody can add more and it resolves straight away.
+  assert.match(act(s, 'p1', { type: 'attack', card: '7C' }).error, /limit 2/);
+  // Full, but the pickup still waits until every attacker says Done.
+  s = ok(act(s, 'p1', { type: 'done' }));
+  assert.equal(s.table.length, 2);
+  s = ok(act(s, 'p3', { type: 'done' }));
   assert.equal(s.table.length, 0);
   assert.deepEqual(s.hands.p2.sort(), ['6S', '7D', '7S', '9D'].sort());
   assert.equal(s.attacker, 'p3');
@@ -174,15 +181,28 @@ test('timeouts: lead plays the cheapest card, defender takes, attackers are done
   s = timeout(s);
   assert.deepEqual(s.table.map((x) => x.a), ['7S']);
   s = timeout(s);
-  assert.equal(s.table.length, 0); // p2 took, nothing to pile on with
+  assert.ok(s.taking); // p2 takes; p1 still gets to pile on or say Done
+  s = timeout(s);
+  assert.equal(s.table.length, 0);
   assert.ok(s.hands.p2.includes('7S'));
+});
+
+test('nothing ends a bout on its own: covered or taken, attackers must tap Done', () => {
+  let s = rigged({ hands: { p1: ['7S', '12D'], p2: ['8S', '9D'], p3: ['13C', '14C'] }, deck: [] });
+  s = ok(act(s, 'p1', { type: 'attack', card: '7S' }));
+  s = ok(act(s, 'p2', { type: 'defend', card: '8S', target: 0 }));
+  assert.deepEqual(pending(s).actors.sort(), ['p1', 'p3']);
+  s = ok(act(s, 'p3', { type: 'done' }));
+  assert.equal(s.table.length, 1);
+  s = ok(act(s, 'p1', { type: 'done' }));
+  assert.equal(s.table.length, 0);
 });
 
 test('game over: last player holding cards is the durak', () => {
   let s = rigged({ hands: { p1: ['7S'], p2: ['8S', '9D'] }, deck: [] });
   s = ok(act(s, 'p1', { type: 'attack', card: '7S' }));
   s = ok(act(s, 'p2', { type: 'defend', card: '8S', target: 0 }));
-  assert.equal(s.phase, 'over');
+  assert.equal(s.phase, 'over'); // p1 has no cards left, so there is nobody to wait for
   assert.equal(s.durak, 'p2');
   assert.equal(s.losses.p2, 1);
 });

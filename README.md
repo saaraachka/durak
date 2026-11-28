@@ -11,7 +11,7 @@ The Russian card game for playing in person. One shared screen is the **table** 
    - **Deck**: 36 cards (6 to ace, the classic deck) or the full 52 (2 to ace).
    - **Timer**: off, 15 seconds, 30 seconds or 1 minute.
 4. Tap **Start game**. The player holding the lowest trump leads, and the TV says so ("Sam leads · lowest trump 7♥"). This happens fresh every game.
-5. Play on the phones. When the game needs you, your phone flashes ("Your attack" or "Defend!"), vibrates and plays a sound.
+5. Play on the phones. When you have to lead or defend, your phone flashes, vibrates and plays a sound. Nothing happens on its own: every bout waits until the players choose (unless you turned the timer on).
 6. The last player still holding cards is the durak. The TV shows the order everyone got out in and a running tally of who has been the durak, then **Deal again** or **Back to lobby**.
 
 ### What the TV shows
@@ -21,18 +21,19 @@ The Russian card game for playing in person. One shared screen is the **table** 
 - **Right side:** everyone else, in seating order, with how many cards they hold and whether they are done.
 - **Middle:** the attack cards with each defending card laid across them, the deck with the trump card turned sideways under it, the trump suit, and the discard pile ("bito").
 
-Whoever the game is waiting on is outlined in yellow. The TV never shows anyone's hand, only how many cards each player has.
+Whoever the game is waiting on is outlined in yellow, and the status line names them. When a bout ends, its cards stay on the table for a couple of seconds with the result ("Bito" or "Ana takes 3") before the next bout starts. The TV never shows anyone's hand, only how many cards each player has.
 
 ### On your phone
 
-- Your hand sits at the bottom. **Trump cards are outlined in gold with a small star**, so you can spot them at a glance (they are outlined on the TV too). **Sort by rank / Sort by suit** switches the order; trumps always go at the right end.
-- Cards you can play right now lift up slightly; the rest dim while it's your move.
+- At the top, a strip shows **who is attacking → who is defending**, with "You" boxed when it's you, plus everyone else and whether they've tapped Done.
+- Your hand sits at the bottom. Trumps have a **small gold star** in the corner and nothing else. **Sort by rank / Sort by suit** switches the order; trumps always go at the right end.
+- The game gives one hint only: **cards you could throw in right now lift up with a green edge.** Everything else is your call, and a move that breaks the rules is refused with a short reason.
 - **Attacking:** tap a card, then **Play** (or tap the same card again).
 - **Throwing in:** once the attack has started, anyone who isn't defending can add a card whose rank is already on the table. Tap it, then **Throw in**.
-- **Defending:** tap a card. If it can beat only one attack card, tap **Beat** (or tap the card again). If it could beat several, those cards glow on your screen; tap the one you mean.
-- **Transfer** (perevodnoy only): tap a card of the same rank as the attack and **Transfer → name** appears.
+- **Defending:** tap a card, then tap the attack card on the table you want to beat (every uncovered card gets a dashed outline; whether your card actually beats it is up to you). With only one uncovered card, a **Beat** button does the same.
+- **Transfer** (perevodnoy only): while nothing is beaten yet, pick a card and tap **Transfer → name**. It only works with a card of the same rank as the attack.
 - **Take:** gives up the bout and picks up every card on the table. It needs two taps so you don't take by accident.
-- **Done (bito):** when everything is covered (or the defender is taking), tap Done once you have nothing more to add.
+- **Done (bito):** when everything is covered (or the defender is taking), every attacker taps Done, even with nothing to add. The bout only ends once everyone has.
 
 ## Rules as implemented
 
@@ -41,13 +42,13 @@ Whoever the game is waiting on is outlined in yellow. The TV never shows anyone'
 - **Attacking.** The attacker leads any card. After that, every player except the defender may throw in cards whose rank already appears on the table (attack or defense cards).
 - **Limits.** At most 6 attack cards per bout, and never more than the defender held at the start of the bout. While the defender is still defending, there can never be more uncovered cards than the defender has left.
 - **Beating.** A higher card of the same suit, or any trump against a non-trump. A trump can only be beaten by a higher trump.
-- **Bito.** Once every attack card is covered and every attacker is done, the cards go to the discard pile and the defender attacks next.
-- **Taking.** The defender picks up every card on the table and skips their attack; the player after them attacks next. After the defender says Take, the attackers may still add extra cards (within the limits) before tapping Done.
+- **Bito.** Once every attack card is covered and every attacker has tapped Done, the cards go to the discard pile and the defender attacks next.
+- **Taking.** The defender picks up every card on the table and skips their attack; the player after them attacks next. After the defender says Take, the attackers may still add extra cards (within the limits), and the pickup happens once they've all tapped Done.
 - **Transfer (perevodnoy).** Before beating anything, the defender can add a card of the same rank as the attack cards (all attack cards must share that rank). The attack then passes to the next player, who becomes the defender; the old defender becomes the attacker. The new defender must hold at least as many cards as there would be on the table. Transfers can chain around the table.
 - **Drawing.** After each bout, players refill to six: the main attacker first, then the other players clockwise, and the defender last.
 - **Getting out.** Once the deck is empty, anyone with no cards is out (safe). The last player holding cards is the durak. If the last players run out on the same bout, it's a draw.
 - **Timer.** The clock covers whoever the game is waiting on and restarts with every move. If it runs out: a leader plays their lowest card, a defender takes, and attackers who haven't acted count as done.
-- **Disconnected players.** If the game is waiting only on players whose phones have dropped off, a 30-second clock starts even with the timer off, so the game never stalls. The seat and hand are kept; reopening the join link on the same phone puts them straight back in.
+- **Disconnected players.** If the game is waiting only on players whose phones have dropped off (a locked phone counts), a 2-minute clock starts even with the timer off, so the game can't stall forever. The seat and hand are kept; reopening the join link on the same phone puts them straight back in.
 
 Not included (yet): showing a trump to transfer without playing it, the "first bout is limited to 5 cards" house rule, and the misdeal rule for a hand of five cards of one suit.
 

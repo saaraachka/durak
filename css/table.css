@@ -329,3 +329,15 @@ body {
 .sound-ctl:not(.locked) #soundLbl { display: none; }
 .sound-ctl input[type="range"] { width: 120px; accent-color: var(--accent); margin-right: 1vh; }
 .game ~ .sound-ctl { opacity: 0.6; }
+
+/* The bout that just ended, held for a moment with its outcome. */
+.table-cards { position: relative; }
+.table-cards.lingering .pair { opacity: 0.55; filter: saturate(0.7); transition: opacity 0.4s; }
+.linger-label {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 1.6vh 3.4vh; border-radius: 99px;
+  background: var(--ink); color: var(--felt-dark);
+  font-size: 3.6vh; font-weight: 900; white-space: nowrap;
+  box-shadow: 0 1.4vh 4vh rgba(0, 0, 0, 0.45);
+  animation: pop-in 0.25s ease-out;
+}

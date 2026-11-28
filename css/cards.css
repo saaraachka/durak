@@ -39,20 +39,14 @@
   line-height: 1;
 }
 
-/* Trumps (kozyr): a gold outline and a small star, on every hand and on the table. */
-.card.trump {
-  background: linear-gradient(180deg, #fffaf0 0%, #fdf1d2 75%, #f7e3b0 100%);
-  box-shadow:
-    0 0 0 calc(var(--cw) * 0.045) var(--accent),
-    0 0 calc(var(--cw) * 0.22) rgba(255, 207, 63, 0.55),
-    0 calc(var(--cw) * 0.04) calc(var(--cw) * 0.1) rgba(0, 0, 0, 0.35);
-}
+/* Trumps (kozyr): just a small gold star in the corner. No glow or outline,
+   so a trump never looks "selected" or "playable". */
 .card .trump-tag {
   position: absolute;
   top: calc(var(--cw) * 0.05);
   right: calc(var(--cw) * 0.07);
-  font-size: calc(var(--cw) * 0.18);
-  color: #c79100;
+  font-size: calc(var(--cw) * 0.2);
+  color: #d29a00;
   line-height: 1;
 }
 

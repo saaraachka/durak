@@ -22,7 +22,8 @@ const forcedCode = params.get('code');
 const WATCH = Math.min(MAX_PLAYERS, Number(params.get('bots')) || 0) >= 2 ? Math.min(MAX_PLAYERS, Number(params.get('bots'))) : 0;
 const STORE_KEY = `${APP_ID}:host${forcedCode ? ':' + forcedCode : ''}`;
 const BOT_NAMES = ['Robo Ivan', 'Robo Olga', 'Robo Misha', 'Robo Katya', 'Robo Pasha', 'Robo Sveta'];
-const OFFLINE_GRACE_MS = 30000; // a disconnected player the game is waiting on is timed out after this
+const OFFLINE_GRACE_MS = 120000; // a disconnected player the game is waiting on is timed out after this
+const LINGER_MS = 2600; // how long a finished bout stays on the TV before it clears
 const $ = (id) => document.getElementById(id);
 
 // ------------------------------------------------------------------ state
@@ -236,7 +237,8 @@ function scheduleBots() {
   if (!bot || botSeq === game.seq) return;
   botSeq = game.seq;
   clearTimeout(botTimer);
-  const base = p.kind === 'lead' ? 1100 : p.kind === 'defend' ? 1300 : 800;
+  // Unhurried, roughly human pace (and never during the end-of-bout pause).
+  const base = (p.kind === 'lead' ? 2400 : p.kind === 'defend' ? 2800 : 2000) + Math.max(0, lingerUntil - Date.now());
   botTimer = setTimeout(() => {
     if (game.seq !== botSeq || game.phase !== 'playing') return;
     const a = chooseBotAction(game, bot);
@@ -244,7 +246,7 @@ function scheduleBots() {
     const r = act(game, bot, a);
     if (r.ok) game = r.state;
     commit();
-  }, base + Math.random() * 600);
+  }, base + Math.random() * 1200);
 }
 
 // ------------------------------------------------------------------ lobby
@@ -378,9 +380,24 @@ document.addEventListener('click', requestWakeLock, { once: true });
 
 let lastView = null;
 let lastTableCards = new Set();
+let lingerUntil = 0; // finished bout stays visible until then
+let lingerPairs = null;
+let lingerLabel = '';
+let lingerTimer = null;
 
 function render() {
   const v = publicView(game);
+  // A bout just ended: keep its cards on the TV for a moment with the outcome,
+  // so everyone sees what happened before the next bout starts.
+  const e = v.lastEvent;
+  if (lastView && e && e.seq !== lastView.lastEvent?.seq && (e.type === 'beaten' || e.type === 'took') && !e.gameOver) {
+    lingerPairs = lastView.table?.length ? lastView.table : null;
+    lingerLabel = e.type === 'beaten' ? `Bito: ${nameOf(e.pid)} beat it all` : `${nameOf(e.pid)} takes ${e.cards.length}`;
+    lingerUntil = Date.now() + LINGER_MS;
+    clearTimeout(lingerTimer);
+    lingerTimer = setTimeout(() => { lingerUntil = 0; render(); }, LINGER_MS);
+  }
+  if (v.table?.length) lingerUntil = 0; // someone already led; show the new bout
   const inLobby = v.phase === 'lobby';
   $('lobby').hidden = !inLobby || WATCH;
   $('game').hidden = inLobby;
@@ -491,19 +508,24 @@ function renderFelt(v) {
   const red = RED.has(trump);
   $('trumpInfo').innerHTML = `<span class="suit ${red ? 'red' : 'black'}">${SUIT_SYMBOL[trump]}</span><span>Trump<b>${SUIT_NAME[trump]}</b></span>`;
 
-  // Attack/defense pairs.
+  // Attack/defense pairs (or the bout that just ended, briefly).
+  const lingering = lingerUntil > Date.now() && lingerPairs && !v.table.length;
+  const shown = lingering ? lingerPairs : v.table;
   const now = new Set();
-  const pairs = v.table.map((x) => {
+  const pairs = shown.map((x) => {
     now.add(x.a);
     if (x.d) now.add(x.d);
     const fa = lastTableCards.has(x.a) ? '' : 'fresh';
     const fd = x.d && !lastTableCards.has(x.d) ? 'fresh' : '';
-    return `<div class="pair">${cardHtml(x.a, { trump, cls: `att ${fa}` })}${x.d ? cardHtml(x.d, { trump, cls: `def ${fd}` }) : ''}</div>`;
+    return `<div class="pair">${cardHtml(x.a, { cls: `att ${fa}` })}${x.d ? cardHtml(x.d, { cls: `def ${fd}` }) : ''}</div>`;
   });
   lastTableCards = now;
   const el = $('tableCards');
   el.classList.toggle('taking', !!v.taking);
-  if (!pairs.length && v.phase === 'playing') {
+  el.classList.toggle('lingering', !!lingering);
+  if (lingering) {
+    el.innerHTML = pairs.join('') + `<div class="linger-label">${escapeHtml(lingerLabel)}</div>`;
+  } else if (!pairs.length && v.phase === 'playing') {
     el.innerHTML = `<p class="hint"><b>${escapeHtml(nameOf(v.attacker))}</b> leads against <b>${escapeHtml(nameOf(v.defender))}</b></p>`;
   } else {
     el.innerHTML = pairs.join('');
@@ -525,8 +547,8 @@ function renderStatus(v) {
   else if (!p) s = '';
   else if (p.kind === 'lead') s = `${A} leads the attack on ${D}`;
   else if (p.kind === 'defend') s = `${D} is defending · others can throw in matching ranks`;
-  else if (p.kind === 'throw') s = `All covered · throw in a matching rank or tap Done`;
-  else s = `${D} is taking · throw in extras or tap Done`;
+  else if (p.kind === 'throw') s = `All covered · waiting for ${p.actors.map((a) => `<em>${escapeHtml(nameOf(a))}</em>`).join(', ')} to throw in or tap Done`;
+  else s = `${D} is taking · waiting for ${p.actors.map((a) => `<em>${escapeHtml(nameOf(a))}</em>`).join(', ')} to add extras or tap Done`;
   $('status').innerHTML = s;
 }
 
@@ -569,10 +591,8 @@ function announce(prev, v) {
       banner(e.timedOut ? `${n(e.pid)} ran out of time and takes` : `${n(e.pid)} takes`, 'bad');
       break;
     case 'beaten':
-      if (!e.gameOver) banner(e.out?.length ? `Bito! ${e.out.map(n).join(' and ')} ${e.out.length > 1 ? 'are' : 'is'} out` : `Bito! ${n(e.pid)} beat everything`, 'good');
-      break;
     case 'took':
-      if (!e.gameOver) banner(`${n(e.pid)} picks up ${e.cards.length} card${e.cards.length === 1 ? '' : 's'}${e.out?.length ? ` · ${e.out.map(n).join(' and ')} out` : ''}`, 'bad');
+      if (!e.gameOver && e.out?.length) banner(`${e.out.map(n).join(' and ')} ${e.out.length > 1 ? 'are' : 'is'} out of cards!`, 'good');
       break;
   }
 }

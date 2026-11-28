@@ -219,14 +219,14 @@ export function transferOptions(s, pid) {
   return s.hands[pid].filter((c) => rankOf(c) === r);
 }
 
-const canThrowAny = (s, pid) => attackOptions(s, pid).length > 0;
-
 /** Who the game is waiting on, and for what. Drives the timer and the bots. */
 export function pending(s) {
   if (s.phase !== 'playing') return null;
   if (s.table.length === 0) return { kind: 'lead', actors: [s.attacker] };
   if (!s.taking && unbeatenCount(s) > 0) return { kind: 'defend', actors: [s.defender] };
-  return { kind: s.taking ? 'pile-on' : 'throw', actors: attackersOf(s).filter((p) => !s.done[p] && canThrowAny(s, p)) };
+  // Every attacker has to say Done themselves, even with nothing to add, so
+  // the game never moves on until people choose to.
+  return { kind: s.taking ? 'pile-on' : 'throw', actors: attackersOf(s).filter((p) => !s.done[p]) };
 }
 
 /** Everything one player is allowed to do right now (sent to their phone). */
@@ -361,7 +361,7 @@ export function cheapest(s, cards) {
 function maybeEndBout(s) {
   if (!s.table.length) return;
   const attackers = attackersOf(s);
-  const allDone = attackers.every((p) => s.done[p] || !canThrowAny(s, p));
+  const allDone = attackers.every((p) => s.done[p]);
   if (!allDone) return;
   if (s.taking) endBout(s, true);
   else if (allBeaten(s)) endBout(s, false);
